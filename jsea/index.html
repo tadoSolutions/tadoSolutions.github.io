@@ -4636,6 +4636,7 @@ function drawJsea() {
   if (d.status === 'cancelled') head = '<div class="note warn"><b>Cancelled</b>This JSEA was cancelled' + (d.cancelledBy ? ' by ' + h(d.cancelledBy) : ' by the student') + '. It is kept here for the record.</div>';
   document.getElementById('main').innerHTML = head + tAiCard(d) + summaryHtml(d, true);
   document.querySelectorAll('.aitick').forEach(function (c) { c.onchange = function () { G.aiTicks = G.aiTicks || {}; G.aiTicks[d.id + ':' + c.dataset.i] = c.checked; }; });
+  bar += '<button class="btn ghost danger" data-act="tDeleteJsea">Delete JSEA</button>';
   document.getElementById('bar').innerHTML = '<div class="bar">' + bar + '</div>';
 }
 
@@ -4791,6 +4792,19 @@ function trainerClick(a, id, b) {
   }
   else if (a === 'tAiRun') tAiRun();
   else if (a === 'tPin') tPinDialog();
+  else if (a === 'tDeleteJsea') {
+    var who = d.members.map(function (m) { return m.name; }).join(', '), st = { draft: d.open ? 'being prepared' : 'locked for sign-on', review: 'with the student reviewer', approval: 'waiting for your approval', approved: 'approved', cancelled: 'cancelled' }[d.status] || d.status;
+    var busy = d.status === 'draft' || d.status === 'review' || d.status === 'approval';
+    confirmDelete({ title: 'Delete this JSEA for good?', okLabel: 'Delete JSEA',
+      items: [[(d.mode === 'crew' ? d.crewName + ': ' : '') + who, [d.ref, d.session.unit + ' ' + d.session.assess, st].filter(Boolean).join(' \u00b7 ')]],
+      warn: ['The JSEA, its job steps, hazards and signatures are removed from the app.']
+        .concat(busy ? ['It is not finished. ' + (d.members.length === 1 ? 'The student is' : 'The students are') + ' signed out of it and sent back to the join page, and the work is lost.'] : [])
+        .concat(d.status === 'approved' ? ['It is approved. The students keep the PDF already emailed to them.'] : []),
+      keep: 'PDFs already saved in Drive and emailed, and its row in the Records register, are kept. The permit number is not reused. To stop a JSEA but keep it on record, use Cancel JSEA instead.' })
+      .then(function () { return rpc('deleteJsea', { tt: G.tt, id: d.id }); })
+      .then(function () { toast('JSEA deleted.', 'good'); G.tDoc = null; tPendLoad(); tSession(d.sessionId); },
+        function (e) { if (e && /Unknown action/i.test(e.message)) toast('Deleting a JSEA needs the updated Apps Script. Deploy the new version first.', 'err', 8000); else if (e) tFail(e); });
+  }
   else if (a === 'tCancelJsea') confirm2('Cancel this JSEA?\n\n' + d.members.map(function (m) { return m.name; }).join(', ') + ' will be signed out and sent back to the join page, where they can join a crew or start again. The JSEA is kept in this list as cancelled and cannot be reopened.', 'Yes, cancel this JSEA')
     .then(function () { return rpc('tCancel', { tt: G.tt, id: d.id }); }).then(function (r) { G.tDoc = r.doc; toast('JSEA cancelled.', 'good'); tPendLoad(); tSession(d.sessionId); }, tFail);
   else if (a === 'tReturn') askNote('Return to ' + (d.mode === 'crew' ? d.crewName : d.members[0].name), 'The students see this note at the top of their JSEA. Be specific about what to fix.',
