@@ -351,7 +351,7 @@ body.waiting .btn.block.wait{display:flex}
 </head>
 <body>
 <div id="app"></div>
-<script>var BOOT = (function(){var q=new URLSearchParams(location.search);return {url:location.href.split('?')[0].split('#')[0],s:q.get('s')||'',role:q.get('role')==='trainer'?'trainer':'student',fb:"https://eim-digital-jsea-default-rtdb.asia-southeast1.firebasedatabase.app",api:"https://script.google.com/macros/s/AKfycbxkBzpNhYKiZ3X7AddcfxN97v1BvIRFmIYU-Xq8Oa7sKz-fq5_ONiOQpBuDDAXsr3Sivg/exec",v:"2.0.0",record:true};})();</script>
+<script>var BOOT = (function(){var q=new URLSearchParams(location.search);return {url:location.href.split('?')[0].split('#')[0],s:q.get('s')||'',role:q.get('role')==='trainer'?'trainer':'student',open:q.get('open')||'',fb:"https://eim-digital-jsea-default-rtdb.asia-southeast1.firebasedatabase.app",api:"https://script.google.com/macros/s/AKfycbxkBzpNhYKiZ3X7AddcfxN97v1BvIRFmIYU-Xq8Oa7sKz-fq5_ONiOQpBuDDAXsr3Sivg/exec",v:"2.0.0",record:true};})();</script>
 <script>
 //---------------------------------------------------------------------
 //
@@ -4520,6 +4520,11 @@ function tHome() {
   if (lastSite && !lastKnown && document.getElementById('xo')) { document.getElementById('xo').value = lastSite; document.getElementById('xc').value = last.code || ''; other(); }
   if (G.tList) sessionList(G.tList);                // the last list straight away, then the fresh one
   rpc('sessions', { tt: G.tt }).then(function (list) { G.tList = list; sessionList(list); }, tFail);
+  if (BOOT.open && !G.deepDone) {                    // opened from a Slack message: go straight to that session
+    G.deepDone = true;
+    try { history.replaceState(null, '', location.pathname + '?role=trainer'); } catch (e) {}
+    tSession(BOOT.open);
+  }
 }
 function tFail(e) { if (/expired|sign in again/i.test(e.message)) { tStore(null); G.tt = null; fail(e); trainerStart(); } else fail(e); }
 function qrSvg(text) { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 8, margin: 16, scalable: true }); }
