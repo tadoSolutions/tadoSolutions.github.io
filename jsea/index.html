@@ -4258,7 +4258,8 @@ function unitCombo(q, hid, groups, onPick) {
 var WS = [['W1T', 'Workshop 1 (Theory & Prac)', 'WORKSHOP 1 (THEORY & PRAC)', 5], ['W2T', 'Workshop 2 (Theory & Prac)', 'WORKSHOP 2 (THEORY & PRAC)', 5], ['W3T', 'Workshop 3 (Theory & Prac)', 'WORKSHOP 3 (THEORY & PRAC)', 5],
   ['W1P', 'Workshop 1 (Prac only)', 'WORKSHOP 1 (PRAC ONLY)', 2], ['W2P', 'Workshop 2 (Prac only)', 'WORKSHOP 2 (PRAC ONLY)', 2], ['W3P', 'Workshop 3 (Prac only)', 'WORKSHOP 3 (PRAC ONLY)', 2],
   ['PLC', 'PLC Workshop', 'PLC WORKSHOP', 3]];
-var INTAKES = ['INT UEE31225', 'INT UEE31220 (Cairns)'];
+var INTAKES = ['INT UEE31225', 'INT UEE51020'];          // UEE31225 Cert III Instrumentation and Control, UEE51020 Diploma of Instrumentation and Control Engineering
+var INTAKES_OFF = /UEE31220/i;                              // discontinued intakes, not offered again
 var MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function cohortKind(c) { return !c ? '' : /^INT\b/i.test(c) ? 'International' : 'Domestic'; }
 function campusWord(area) { return String(area || '').replace(/^EIM Workshop,\s*/i, '').replace(/^EIM\s+/i, '').trim().toUpperCase().slice(0, 14).trim(); }
@@ -4288,7 +4289,7 @@ function parseCohort(c) {
 function cohortPicker(box, ctx) {
   var st = { k: 'dom', w: 'W1T', start: '', intake: INTAKES[0], other: '', touched: false, picked: false }, lid = 'cil' + Math.random().toString(36).slice(2, 7);
   if (ctx.saved) Object.keys(ctx.saved).forEach(function (k) { st[k] = ctx.saved[k]; });
-  function intakes() { var a = INTAKES.slice(); (ctx.seen || []).forEach(function (c) { if (cohortKind(c) === 'International' && a.indexOf(c) < 0) a.push(c); }); return a; }
+  function intakes() { var a = INTAKES.slice(); (ctx.seen || []).forEach(function (c) { if (cohortKind(c) === 'International' && !INTAKES_OFF.test(c) && a.indexOf(c) < 0) a.push(c); }); return a; }
   function opt(n) { return WS.filter(function (w) { return w[3] === n; }).map(function (w) { return '<option value="' + w[0] + '"' + (st.w === w[0] ? ' selected' : '') + '>' + h(w[1]) + '</option>'; }).join(''); }
   function defaults() { var w = wsOf(st.w); if (w && !st.touched) st.start = isoDay(blockStart(w, ctx.day() || new Date())); }
   function draw() {
@@ -4310,7 +4311,7 @@ function cohortPicker(box, ctx) {
   }
   function hint() {
     var e = box.querySelector('[data-c=h]'), l = label(); if (!e) return;
-    e.innerHTML = (l ? 'Saved as <b>' + h(l) + '</b>' : '') + (st.k === 'int' ? (l ? '. ' : '') + 'International students are grouped by intake. They will all move into the one INT UEE31225 cohort.' : '');
+    e.innerHTML = (l ? 'Saved as <b>' + h(l) + '</b>' : '') + (st.k === 'int' ? (l ? '. ' : '') + 'International students are grouped by intake: INT UEE31225 for the Cert III, INT UEE51020 for the Diploma of Instrumentation and Control Engineering.' : '');
   }
   box.addEventListener('click', function (e) { var b = e.target.closest('button[data-k]'); if (b && b.getAttribute('data-k') !== st.k) { st.k = b.getAttribute('data-k'); draw(); } });
   box.addEventListener('change', function (e) { var c = e.target.getAttribute('data-c'); if (c === 'w') { st.w = e.target.value; st.touched = false; st.picked = true; draw(); } });
@@ -4333,7 +4334,7 @@ function cohortPicker(box, ctx) {
 function lastCohortOf(name, day) {
   var o = null; try { o = JSON.parse(store('jsea_cohort_' + name) || 'null'); } catch (e) {}
   if (!o) return null;
-  if (o.k === 'int') return { k: 'int', intake: o.intake || INTAKES[0] };
+  if (o.k === 'int') return { k: 'int', intake: o.intake && !INTAKES_OFF.test(o.intake) ? o.intake : INTAKES[0] };
   var w = wsOf(o.w), a = isoDate(o.start);
   if (w && a && day && day >= a && day <= addWorkdays(a, w[3] - 1)) return { k: 'dom', w: o.w, start: o.start, touched: true, picked: true };
   return { k: 'dom' };
