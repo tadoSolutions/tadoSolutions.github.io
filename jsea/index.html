@@ -325,7 +325,12 @@ body.waiting .btn.block.wait{display:flex}
 .combo-x{padding:10px 11px;font-size:13px;color:var(--mute)}
 /* workshop / cohort */
 .cseg{margin-bottom:2px}.cseg button{flex:1}
-/* session filters and groups */
+/* session filters, groups and select mode */
+.jrow.pick{gap:10px}.jrow .ck{flex:none;width:22px;height:22px;border:2px solid #b8c1d3;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff}
+.jrow.on{border-color:var(--brand,#2f5fd0);background:#eef3ff}.jrow.on .ck{background:var(--brand,#2f5fd0);border-color:var(--brand,#2f5fd0)}
+.selbar{position:sticky;top:64px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin:4px 0 8px;box-shadow:0 4px 14px rgba(20,30,60,.08)}
+.selbar b{flex:1 1 100%;font-size:13.5px}.selbar .btn{flex:1 1 auto;padding:9px 10px;font-size:13.5px;min-width:0}
+.tag{display:inline-block;font-size:11px;font-weight:700;color:#6b5600;background:#fff2b8;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}
 .sfil{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 6px}
 .sfil select{width:auto;flex:1 1 140px;padding:8px 9px;font-size:14px}
 .sfil .seg button{padding:8px 11px;font-size:13px;min-width:0}
@@ -4343,7 +4348,9 @@ function lastCohortOf(name, day) {
 /* ---------- Session list: filter by trainer and status, group by campus, trainer, workshop or domestic / international ---------- */
 var LIST_MAX = 300;
 function sessionRow(s) {
-  return '<button class="jrow" data-act="tOpenSession" data-id="' + s.id + '"><div class="n">' + h(s.unit + ' ' + s.assess) + '<small>' + h([s.task, s.siteArea || s.site, s.date, s.cohort, s.trainer].filter(Boolean).join(' · ')) + '</small></div><span class="status ' + (s.status === 'open' ? 'approved' : '') + '">' + (s.status === 'open' ? 'Open ' + s.code : 'Closed') + '</span></button>';
+  var sel = G.sel && G.sel.on, on = sel && G.sel.ids[s.id];
+  return '<button class="jrow' + (sel ? ' pick' : '') + (on ? ' on' : '') + '" ' + (sel ? 'data-pick="' + s.id + '" aria-pressed="' + !!on + '"' : 'data-act="tOpenSession" data-id="' + s.id + '"') + '>' + (sel ? '<span class="ck">' + (on ? '\u2713' : '') + '</span>' : '') +
+    '<div class="n">' + h(s.unit + ' ' + s.assess) + (s.archived ? '<span class="tag">Archived</span>' : '') + '<small>' + h([s.task, s.siteArea || s.site, s.date, s.cohort, s.trainer].filter(Boolean).join(' · ')) + '</small></div><span class="status ' + (s.status === 'open' ? 'approved' : '') + '">' + (s.status === 'open' ? 'Open ' + s.code : 'Closed') + '</span></button>';
 }
 function sessionList(list) {
   var box = document.getElementById('sl'); if (!box) return;
@@ -4351,11 +4358,15 @@ function sessionList(list) {
   var names = []; list.forEach(function (s) { if (s.trainer && s.trainer !== me && names.indexOf(s.trainer) < 0) names.push(s.trainer); }); names.sort();
   if (f.t !== 'me' && f.t !== '*' && names.indexOf(f.t) < 0) f.t = 'me';
   var who = f.t === 'me' ? me : f.t;
-  var rows = list.filter(function (s) { return (f.t === '*' || s.trainer === who) && (f.s === 'all' || (f.s === 'open') === (s.status === 'open')); });
+  if (!/^(all|open|closed|arch)$/.test(f.s)) f.s = 'all';
+  var rows = list.filter(function (s) { return (f.t === '*' || s.trainer === who) && (f.s === 'arch' ? !!s.archived : !s.archived && (f.s === 'all' || (f.s === 'open') === (s.status === 'open'))); });
+  var sel = G.sel || (G.sel = { on: false, ids: {} });
+  Object.keys(sel.ids).forEach(function (id) { if (!rows.some(function (s) { return s.id === id; })) delete sel.ids[id]; });   // only what is shown can stay selected
+  var picked = rows.filter(function (s) { return sel.ids[s.id]; });
   var key = { campus: function (s) { return s.siteArea || s.site || 'No site'; }, trainer: function (s) { return s.trainer || 'No trainer'; },
     workshop: function (s) { return s.cohort || 'No workshop set'; }, kind: function (s) { return cohortKind(s.cohort) || 'No workshop set'; } }[f.g];
   var body;
-  if (!rows.length) body = '<p class="hint">' + (list.length ? 'No sessions match these filters.' : 'No sessions yet. Create one to get a QR code for the projector.') + '</p>';
+  if (!rows.length) body = '<p class="hint">' + (f.s === 'arch' ? 'No archived sessions.' : list.length ? 'No sessions match these filters.' : 'No sessions yet. Create one to get a QR code for the projector.') + '</p>';
   else if (!key) body = rows.map(sessionRow).join('');
   else {
     var groups = {}, order = [];
@@ -4365,13 +4376,47 @@ function sessionList(list) {
       return '<details class="sgrp" open><summary><b>' + h(k) + '</b><span>' + g.length + (open ? ' · ' + open + ' open' : '') + '</span></summary>' + g.map(sessionRow).join('') + '</details>'; }).join('');
   }
   box.innerHTML = '<div class="sfil"><select data-f="t" aria-label="Whose sessions"><option value="me">My sessions</option><option value="*">All trainers</option>' + names.map(function (n) { return '<option value="' + h(n) + '">' + h(n) + '</option>'; }).join('') + '</select>' +
-    '<div class="seg" role="group" aria-label="Status">' + [['all', 'All'], ['open', 'Active'], ['closed', 'Closed']].map(function (x) { return '<button type="button" data-s="' + x[0] + '"' + (f.s === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="seg" role="group" aria-label="Status">' + [['all', 'All'], ['open', 'Active'], ['closed', 'Closed'], ['arch', 'Archived']].map(function (x) { return '<button type="button" data-s="' + x[0] + '"' + (f.s === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
     '<select data-f="g" aria-label="Group sessions by"><option value="">No grouping</option><option value="campus">Group by campus</option><option value="trainer">Group by trainer</option><option value="workshop">Group by workshop</option><option value="kind">International / Domestic</option></select></div>' +
-    '<p class="hint">' + rows.length + ' of ' + list.length + ' session' + (list.length === 1 ? '' : 's') + (list.length >= LIST_MAX ? ' (only the latest ' + LIST_MAX + ' are listed)' : '') + '</p>' + body;
+    '<p class="hint" style="display:flex;align-items:center;gap:8px"><span style="flex:1">' + rows.length + ' of ' + list.length + ' session' + (list.length === 1 ? '' : 's') + (list.length >= LIST_MAX ? ' (only the latest ' + LIST_MAX + ' are listed)' : '') + '</span>' +
+    (rows.length ? '<button type="button" class="btn ghost" data-sel="toggle" style="padding:6px 12px;font-size:13px;flex:none">' + (sel.on ? 'Done' : 'Select') + '</button>' : '') + '</p>' +
+    (sel.on ? '<div class="selbar"><b>' + (picked.length ? picked.length + ' selected' : 'Tap sessions to select them') + '</b>' +
+      '<button type="button" class="btn ghost" data-sel="all">' + (picked.length === rows.length ? 'Clear' : 'Select all ' + rows.length) + '</button>' +
+      (picked.length ? (f.s === 'arch' ? '<button type="button" class="btn ghost" data-sel="restore">Restore</button>' : '<button type="button" class="btn ghost" data-sel="archive">Archive</button>') +
+        '<button type="button" class="btn ghost danger" data-sel="delete">Delete</button>' : '') + '</div>' : '') + body;
   box.querySelector('[data-f=t]').value = f.t; box.querySelector('[data-f=g]').value = f.g;
   box.querySelector('[data-f=t]').onchange = function () { f.t = this.value; sessionList(list); };
   box.querySelector('[data-f=g]').onchange = function () { f.g = this.value; store('jsea_sf_g', f.g); sessionList(list); };
-  [].forEach.call(box.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { f.s = b.getAttribute('data-s'); store('jsea_sf_s', f.s); sessionList(list); }; });
+  [].forEach.call(box.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { f.s = b.getAttribute('data-s'); if (f.s !== 'arch') store('jsea_sf_s', f.s); sessionList(list); }; });
+  box.onclick = function (e) {
+    var r = e.target.closest('[data-pick]'), c = e.target.closest('[data-sel]');
+    if (r) { var id = r.getAttribute('data-pick'); if (sel.ids[id]) delete sel.ids[id]; else sel.ids[id] = 1; return sessionList(list); }
+    if (!c) return;
+    var k = c.getAttribute('data-sel');
+    if (k === 'toggle') { sel.on = !sel.on; sel.ids = {}; return sessionList(list); }
+    if (k === 'all') { var all = picked.length === rows.length; sel.ids = {}; if (!all) rows.forEach(function (s) { sel.ids[s.id] = 1; }); return sessionList(list); }
+    sessionBulk(k, picked);
+  };
+}
+/** Archive, restore or delete the selected sessions. */
+function sessionBulk(k, picked) {
+  var ids = picked.map(function (s) { return s.id; }), n = ids.length, one = n === 1, word = n + ' session' + (one ? '' : 's');
+  var open = picked.filter(function (s) { return s.status === 'open'; }).length, others = picked.filter(function (s) { return s.trainer !== G.T.name; }).length;
+  var whose = others ? '\n\n' + others + ' of ' + (one ? 'it' : 'them') + (others === 1 ? ' belongs' : ' belong') + ' to another trainer.' : '';
+  function done(msg) { G.sel = { on: false, ids: {} }; G.tList = null; toast(msg); tHome(); }
+  function oldScript(e) { if (/Unknown action|Session not found/i.test(e.message)) toast('This needs the updated Apps Script. Deploy the new version first.', 'err', 8000); else tFail(e); }
+  if (k === 'archive')
+    return confirm2('Archive ' + word + '?\n\n' + (one ? 'It moves' : 'They move') + ' out of the session list to Archived. Nothing is deleted, and you can restore ' + (one ? 'it' : 'them') + ' at any time.' +
+      (open ? '\n\n' + open + ' of ' + (one ? 'it is' : 'them ' + (open === 1 ? 'is' : 'are')) + ' open. Archiving closes ' + (open === 1 ? 'it' : 'them') + ', so students can no longer join.' : '') + whose, 'Archive').then(function () {
+      rpc('archiveSession', { tt: G.tt, ids: ids, archived: true }).then(function () { done(word + ' archived. Find ' + (one ? 'it' : 'them') + ' under Archived.'); }, oldScript);
+    });
+  if (k === 'restore')
+    return rpc('archiveSession', { tt: G.tt, ids: ids, archived: false }).then(function () { done(word + ' restored to the session list' + (one ? '' : '') + '. ' + (one ? 'It stays' : 'They stay') + ' closed until you reopen ' + (one ? 'it' : 'them') + '.'); }, oldScript);
+  if (k === 'delete')
+    return confirm2('Delete ' + word + ' for good?\n\nEvery JSEA in ' + (one ? 'it' : 'them') + ' is removed from the app. Students lose any work that is not finished.' + (open ? '\n\n' + open + ' of ' + (one ? 'it is' : 'them ' + (open === 1 ? 'is' : 'are')) + ' still open.' : '') + whose +
+      '\n\nPDFs already saved in Drive and emailed, and the rows in the Records register, are kept.\n\nThis cannot be undone. To hide ' + (one ? 'a session' : 'sessions') + ' without losing ' + (one ? 'it' : 'them') + ', use Archive instead.', 'Delete ' + word).then(function () {
+      rpc('deleteSession', one ? { tt: G.tt, id: ids[0] } : { tt: G.tt, ids: ids }).then(function (r) { done(word + ' deleted' + (r && r.deleted ? ' (' + r.deleted + ' JSEA' + (r.deleted === 1 ? '' : 's') + ')' : '') + '.'); }, function (e) { if (!one) oldScript(e); else tFail(e); });
+    });
 }
 
 function tHome() {
@@ -4484,7 +4529,8 @@ function drawSession() {
   var url = joinUrl(s);
   document.getElementById('sq').innerHTML = '<div class="card center"><h2>' + (s.status === 'open' ? 'Scan to start your JSEA' : 'Session closed') + '</h2>' + (s.status === 'open' ? '<div class="qr">' + qrSvg(url) + '</div><div class="big">' + h(s.code) + '</div><p class="hint" style="word-break:break-all">' + h(url) + '</p><button class="btn block" data-act="tProj">Projector view</button><p></p>' + (BOOT.v === 'demo' ? '<a class="btn block ghost" style="text-decoration:none;text-align:center" href="' + h(url) + '" target="_blank" rel="noopener">Demo: open a student tab</a><p></p>' : '') : '') +
     '<button class="btn block ghost" data-act="tClose">' + (s.status === 'open' ? 'Close session (no new students)' : 'Reopen session') + '</button><p></p>' +
-    (s.status !== 'open' ? '<button class="btn block ghost danger" data-act="tDelete">Delete session</button><p></p>' : '') +
+    '<button class="btn block ghost" data-act="tArchive">' + (s.archived ? 'Restore from archive' : 'Archive session') + '</button><p class="hint">' + (s.archived ? 'Archived: hidden from the session list until you restore it.' : 'Hides it from the session list. Nothing is deleted.') + '</p>' +
+    '<button class="btn block ghost danger" data-act="tDelete">Delete session</button><p></p>' +
     '<button class="btn block ghost" data-act="tSite">Change site / area</button><p class="hint">Site: ' + h(s.siteArea || s.site) + ' · permit prefix ' + h(s.siteCode || '') + '</p>' +
     '<button class="btn block ghost" data-act="tCohort">' + (s.cohort ? 'Change workshop / cohort' : 'Set the workshop / cohort') + '</button><p class="hint">' + (s.cohort ? 'Workshop: ' + h(s.cohort) : 'No workshop set yet') + '</p><p class="hint">Emails left today: ' + (G.T.quota < 0 ? 'unknown' : G.T.quota) + '</p></div>';
   var n = function (st) { return docs.filter(function (d) { return d.status === st; }).length; };
@@ -4615,7 +4661,7 @@ function sendPdf() {
 function trainerClick(a, id, b) {
   var d = G.tDoc;
   if (a === 'tLogin') rpc('login', { name: document.getElementById('tn').value, pin: document.getElementById('tp').value }).then(function (r) { G.T = r; G.tt = r.tt; G.sf = null; G.tList = null; tStore(r); tHome(); }, fail);
-  else if (a === 'tLogout') { tStore(null); G.tt = null; G.T = null; G.sf = null; G.tList = null; G.pend = null; G.pendSeen = null; tPendDraw(); trainerStart(); }
+  else if (a === 'tLogout') { tStore(null); G.tt = null; G.T = null; G.sf = null; G.sel = null; G.tList = null; G.pend = null; G.pendSeen = null; tPendDraw(); trainerStart(); }
   else if (a === 'tHome') tHome();
   else if (a === 'tBackSession') tSession(G.tSess.id);
   else if (a === 'tOpenSession') tSession(id);
@@ -4645,9 +4691,16 @@ function trainerClick(a, id, b) {
     rpc('createSession', { tt: G.tt, entry: entry, site: site, scenario: !!c.site, siteArea: area, siteCode: v('xc'), date: v('sd'), modes: v('sm'), cohort: cp ? cp.label() : '' }).then(function (r) {
       saveLastSite(G.T.name, area, r.session.siteCode); if (cp) store('jsea_cohort_' + G.T.name, JSON.stringify(cp.state())); G.tList = null; tSession(r.session.id); }, tFail);
   }
+  else if (a === 'tArchive') {
+    var as = G.tSess.s, back = !!as.archived;
+    (back ? Promise.resolve() : confirm2('Archive this session?\n\nIt moves out of the session list to Archived. Nothing is deleted, and you can restore it at any time.' + (as.status === 'open' ? '\n\nThe session is open. Archiving closes it, so students can no longer join.' : ''), 'Archive')).then(function () {
+      rpc('archiveSession', { tt: G.tt, id: as.id, archived: !back }).then(function (r) { G.tSess.s = r.sessions[0]; G.tList = null; drawSession(); toast(back ? 'Session restored to the list. It stays closed until you reopen it.' : 'Session archived.'); },
+        function (e) { if (/Unknown action/i.test(e.message)) toast('Archiving needs the updated Apps Script. Deploy the new version first.', 'err', 8000); else tFail(e); });
+    });
+  }
   else if (a === 'tDelete') {
     var all = G.tSess.docs, n = all.length, open = all.filter(function (d) { return d.status !== 'approved' || d.amending || d.pdfPending; }).length;
-    confirm2('Delete this session for good?\n\n' + (n ? n + ' JSEA' + (n === 1 ? '' : 's') + ' will be removed from the app.' : 'It has no JSEAs.') +
+    confirm2('Delete this session for good?\n\n' + (G.tSess.s.status === 'open' ? 'The session is still open. ' : '') + (n ? n + ' JSEA' + (n === 1 ? '' : 's') + ' will be removed from the app.' : 'It has no JSEAs.') +
       (open ? '\n\nWARNING: ' + open + ' of them ' + (open === 1 ? 'is' : 'are') + ' not finished (still being prepared, in review, waiting for approval, or the PDF has not been sent). ' + (open === 1 ? 'That student' : 'Those students') + ' will lose the work.' : '') +
       '\n\nPDFs already saved in Drive and emailed, and the rows in the Records register, are kept.\n\nThis cannot be undone.', 'Delete session').then(function () {
       rpc('deleteSession', { tt: G.tt, id: G.tSess.s.id }).then(function () { toast('Session deleted.'); tHome(); }, tFail);
