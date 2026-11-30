@@ -4391,7 +4391,7 @@ var LIST_MAX = 300;
 function sessionRow(s) {
   var sel = G.sel && G.sel.on, on = sel && G.sel.ids[s.id];
   return '<button class="jrow' + (sel ? ' pick' : '') + (on ? ' on' : '') + '" ' + (sel ? 'data-pick="' + s.id + '" aria-pressed="' + !!on + '"' : 'data-act="tOpenSession" data-id="' + s.id + '"') + '>' + (sel ? '<span class="ck">' + (on ? '\u2713' : '') + '</span>' : '') +
-    '<div class="n">' + h(s.unit + ' ' + s.assess) + (s.archived ? '<span class="tag">Archived</span>' : '') + '<small>' + h([s.task, s.siteArea || s.site, s.date, s.cohort, s.trainer].filter(Boolean).join(' · ')) + '</small></div><span class="status ' + (s.status === 'open' ? 'approved' : '') + '">' + (s.status === 'open' ? 'Open ' + s.code : 'Closed') + '</span></button>';
+    '<div class="n">' + h(s.unit + ' ' + s.assess) + (s.archived ? '<span class="tag">Archived</span>' : '') + '<small>' + h((function (g) { return [s.task, g === 'campus' ? '' : s.siteArea || s.site, s.date, g === 'workshop' ? '' : s.cohort, g === 'trainer' ? '' : s.trainer]; })(G.sf && G.sf.g).filter(Boolean).join(' · ')) + '</small></div><span class="status ' + (s.status === 'open' ? 'approved' : '') + '">' + (s.status === 'open' ? 'Open ' + s.code : 'Closed') + '</span></button>';
 }
 function sessionList(list) {
   var box = document.getElementById('sl'); if (!box) return;
