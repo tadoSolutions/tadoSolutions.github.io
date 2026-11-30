@@ -353,11 +353,15 @@ body.waiting .btn.block.wait{display:flex}
 .sfil{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 6px}
 .sfil select{width:auto;flex:1 1 140px;padding:8px 9px;font-size:14px}
 .sfil .seg button{padding:8px 11px;font-size:13px;min-width:0}
-.sgrp{border-top:1px solid var(--line);padding:2px 0}
-.sgrp>summary{cursor:pointer;padding:9px 2px;display:flex;align-items:baseline;gap:8px;list-style:none}
+.sgrp{margin:12px 0 4px}
+.sgrp>summary{cursor:pointer;padding:9px 12px;display:flex;align-items:center;gap:8px;list-style:none;background:#eaf0fb;border-left:5px solid var(--navy);border-radius:8px;color:var(--navy)}
+.sgrp.int>summary{background:#e3f5f2;border-left-color:#0f766e;color:#0f5c55}
 .sgrp>summary::-webkit-details-marker{display:none}
-.sgrp>summary::before{content:'\25B8';color:var(--mute);font-size:12px}.sgrp[open]>summary::before{content:'\25BE'}
-.sgrp>summary b{flex:1;font-size:14px;min-width:0;overflow-wrap:anywhere}.sgrp>summary span{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.sgrp>summary::before{content:'\25B8';font-size:12px}.sgrp[open]>summary::before{content:'\25BE'}
+.sgrp>summary b{flex:1;font-size:14.5px;font-weight:800;min-width:0;overflow-wrap:anywhere}
+.sgrp>summary span{font-size:12px;font-weight:700;background:#fff;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.sgrp .jrow{margin-left:16px;width:calc(100% - 16px)}
+.sgrp .jrow:first-of-type{margin-top:8px}
 </style>
 </head>
 <body>
@@ -4391,7 +4395,7 @@ function sessionRow(s) {
 }
 function sessionList(list) {
   var box = document.getElementById('sl'); if (!box) return;
-  var me = G.T.name, f = G.sf || (G.sf = { t: 'me', s: store('jsea_sf_s') || 'all', g: store('jsea_sf_g') || '' });
+  var me = G.T.name, f = G.sf || (G.sf = { t: 'me', s: store('jsea_sf_s') || 'all', g: store('jsea_sf_grp') === null ? 'workshop' : store('jsea_sf_grp') });
   var names = []; list.forEach(function (s) { if (s.trainer && s.trainer !== me && names.indexOf(s.trainer) < 0) names.push(s.trainer); }); names.sort();
   if (f.t !== 'me' && f.t !== '*' && names.indexOf(f.t) < 0) f.t = 'me';
   var who = f.t === 'me' ? me : f.t;
@@ -4410,7 +4414,7 @@ function sessionList(list) {
     rows.forEach(function (s) { var k = key(s); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(s); });
     order.sort(function (a, b) { var x = /^No /.test(a), y = /^No /.test(b); if (x !== y) return x ? 1 : -1; return f.g === 'workshop' ? 0 : a < b ? -1 : a > b ? 1 : 0; });   // workshops: newest first
     body = order.map(function (k) { var g = groups[k], open = g.filter(function (s) { return s.status === 'open'; }).length;
-      return '<details class="sgrp" open><summary><b>' + h(k) + '</b><span>' + g.length + (open ? ' · ' + open + ' open' : '') + '</span></summary>' + g.map(sessionRow).join('') + '</details>'; }).join('');
+      return '<details class="sgrp' + (cohortKind(g[0].cohort) === 'International' && f.g !== 'campus' && f.g !== 'trainer' ? ' int' : '') + '" open><summary><b>' + h(k) + '</b><span>' + g.length + (g.length === 1 ? ' session' : ' sessions') + (open ? ' · ' + open + ' open' : '') + '</span></summary>' + g.map(sessionRow).join('') + '</details>'; }).join('');
   }
   box.innerHTML = '<div class="sfil"><select data-f="t" aria-label="Whose sessions"><option value="me">My sessions</option><option value="*">All trainers</option>' + names.map(function (n) { return '<option value="' + h(n) + '">' + h(n) + '</option>'; }).join('') + '</select>' +
     '<div class="seg" role="group" aria-label="Status">' + [['all', 'All'], ['open', 'Active'], ['closed', 'Closed'], ['arch', 'Archived']].map(function (x) { return '<button type="button" data-s="' + x[0] + '"' + (f.s === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
@@ -4423,7 +4427,7 @@ function sessionList(list) {
         '<button type="button" class="btn ghost danger" data-sel="delete">Delete</button>' : '') + '</div>' : '') + body;
   box.querySelector('[data-f=t]').value = f.t; box.querySelector('[data-f=g]').value = f.g;
   box.querySelector('[data-f=t]').onchange = function () { f.t = this.value; sessionList(list); };
-  box.querySelector('[data-f=g]').onchange = function () { f.g = this.value; store('jsea_sf_g', f.g); sessionList(list); };
+  box.querySelector('[data-f=g]').onchange = function () { f.g = this.value; store('jsea_sf_grp', f.g); sessionList(list); };
   [].forEach.call(box.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { f.s = b.getAttribute('data-s'); if (f.s !== 'arch') store('jsea_sf_s', f.s); sessionList(list); }; });
   box.onclick = function (e) {
     var r = e.target.closest('[data-pick]'), c = e.target.closest('[data-sel]');
@@ -4477,14 +4481,14 @@ function tHome() {
   var d = new Date(), today = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
   var last = lastSiteOf(G.T.name), lastSite = last.area, lastKnown = (G.T.sites || []).some(function (x) { return x.name === lastSite; });
   $app.innerHTML = tTop('EIM Digital JSEA', 'Trainer: ' + G.T.name) + '<div class="wrap wide"><div class="cols"><div><div class="card"><h2>Start a session</h2>' +
-    '<div class="fsec first"><i>1</i>Unit and assessment</div>' +
-    '<label for="suq">Unit code</label><div class="combo"><input type="text" id="suq" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type a unit code or part of its title" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sulb"><input type="hidden" id="su"><div class="combo-l" id="sulb" role="listbox" hidden></div></div><p class="hint" id="suh">Choose the unit first. Its assessments and job steps then appear here.</p>' +
-    '<div id="sut" hidden><label for="st">Assessment / task</label><select id="st"></select><div id="sx"></div></div>' +
-    '<div class="fsec"><i>2</i>Where and when</div>' +
+    '<div class="fsec first"><i>1</i>Where and when</div>' +
     '<label for="ss">Site / area</label><select id="ss">' + (G.T.sites || []).map(function (x) { return '<option' + (x.name === lastSite ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '<option value=""' + (lastSite && !lastKnown ? ' selected' : '') + '>Other (type it)</option></select><div id="xso"></div><p class="hint" id="pmt"></p>' +
     '<label for="sd">Date on the JSEA</label><input type="text" id="sd" value="' + today + '">' +
-    '<div class="fsec"><i>3</i>Workshop / cohort</div><div id="sco"></div>' +
-    '<div class="fsec"><i>4</i>Who prepares the JSEA?</div><select id="sm" aria-label="Who prepares the JSEA"><option value="crew">Work crews</option><option value="individual">Individual</option><option value="both">Students choose: work crew or individual</option></select>' +
+    '<div class="fsec"><i>2</i>Workshop / cohort</div><div id="sco"></div>' +
+    '<div class="fsec"><i>3</i>Who prepares the JSEA?</div><select id="sm" aria-label="Who prepares the JSEA"><option value="crew">Work crews</option><option value="individual">Individual</option><option value="both">Students choose: work crew or individual</option></select>' +
+    '<div class="fsec"><i>4</i>Unit and assessment</div>' +
+    '<label for="suq">Unit code</label><div class="combo"><input type="text" id="suq" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type a unit code or part of its title" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sulb"><input type="hidden" id="su"><div class="combo-l" id="sulb" role="listbox" hidden></div></div><p class="hint" id="suh">Its assessments and job steps appear once you choose the unit.</p>' +
+    '<div id="sut" hidden><label for="st">Assessment / task</label><select id="st"></select><div id="sx"></div></div>' +
     '<div id="sjs"></div>' +
     '<p></p><button class="btn block" data-act="tCreate">Create QR code</button><p class="hint">Emails left today: ' + (G.T.quota < 0 ? 'unknown' : G.T.quota) + '</p></div></div>' +
     '<div><div class="card"><h2>Sessions</h2><div id="sl"><span class="spin"></span></div></div></div></div></div>';
@@ -4497,7 +4501,7 @@ function tHome() {
     var list = cat.filter(function (c) { return c.unit === su.value; }), u = known[su.value];
     if (u) cp.unitBlock(u.block);
     document.getElementById('sut').hidden = !su.value;
-    document.getElementById('suh').textContent = u ? [u.essential, u.qual].filter(Boolean).join(' · ') + (has[su.value] ? '' : (u.essential || u.qual ? ' · ' : '') + '* no job steps stored for this unit yet, so the standard steps are used') : su.value ? 'Not in the Unit Register, so the standard job steps are used.' : 'Choose the unit first. Its assessments and job steps then appear here.';
+    document.getElementById('suh').textContent = u ? [u.essential, u.qual].filter(Boolean).join(' · ') + (has[su.value] ? '' : (u.essential || u.qual ? ' · ' : '') + '* no job steps stored for this unit yet, so the standard steps are used') : su.value ? 'Not in the Unit Register, so the standard job steps are used.' : 'Its assessments and job steps appear once you choose the unit.';
     st.innerHTML = list.map(function (c) { return '<option value="' + G.T.catalogue.indexOf(c) + '">' + h(c.assess + ' – ' + c.task) + '</option>'; }).join('') + '<option value="-1">' + (list.length ? 'Another assessment (standard steps)' : 'Standard steps (enter the assessment below)') + '</option>';
     entry();
   }
