@@ -195,6 +195,14 @@ label,.lab,.hint,.who,.q .txt small,.jrow .n small,.crew .n small,.hist{font-siz
 }
 .btn.ghost.danger{color:var(--err);border-color:#e9a3a3}.btn.ghost.danger:hover{background:#fff0f0}
 .cfm p{margin:8px 0;font-size:15.5px}.cfm{margin-bottom:6px}
+/* delete confirmation */
+.dlg-del h2{color:var(--err);display:flex;align-items:center;gap:8px}
+.dlg-del .what{background:#f6f8fc;border:1px solid var(--line);border-radius:9px;padding:8px 11px;margin:8px 0;max-height:170px;overflow:auto;font-size:14px}
+.dlg-del .what div{padding:3px 0}.dlg-del .what small{color:var(--mute)}
+.dlg-del .warn{background:#fff0f0;border:1px solid #f1b5b5;color:#8a1c1c;border-radius:9px;padding:9px 11px;margin:8px 0;font-size:14.5px}
+.dlg-del .warn p{margin:4px 0}.dlg-del .keep{font-size:13.5px;color:var(--mute);margin:8px 0}
+.dlg-del label{margin-top:10px}.dlg-del input{text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.btn.del{background:var(--err);border-color:var(--err);color:#fff}.btn.del:disabled{opacity:.45;cursor:not-allowed}
 
 /* waiting indicator */
 #pbar{position:fixed;left:0;right:0;top:0;height:3px;z-index:90;overflow:hidden;pointer-events:none;display:none;background:rgba(255,255,255,.35)}
@@ -4109,6 +4117,24 @@ function confirm2(msg, okLabel) {
     m.querySelector('#cfy').focus();
   });
 }
+/** The confirmation for a permanent delete. Lists what goes, says what is lost and what is kept, and the red button
+    only works once the trainer types DELETE, so a stray tap or Enter cannot delete anything. Resolves when confirmed. */
+function confirmDelete(o) {
+  return new Promise(function (yes) {
+    if (window.__autoConfirm) return yes();
+    var m = modal('<div class="dlg-del" role="alertdialog" aria-labelledby="dlt"><h2 id="dlt"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>' + h(o.title) + '</h2>' +
+      '<div class="what">' + o.items.map(function (x) { return '<div><b>' + h(x[0]) + '</b>' + (x[1] ? '<br><small>' + h(x[1]) + '</small>' : '') + '</div>'; }).join('') + '</div>' +
+      '<div class="warn"><p><b>This cannot be undone.</b></p>' + o.warn.map(function (x) { return '<p>' + h(x) + '</p>'; }).join('') + '</div>' +
+      '<p class="keep">' + h(o.keep) + '</p>' +
+      '<label for="dlw">Type <b>DELETE</b> to confirm</label><input type="text" id="dlw" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DELETE">' +
+      '<div class="acts"><button class="btn ghost" data-close>Cancel</button><button class="btn del" id="dly" disabled>' + h(o.okLabel) + '</button></div></div>');
+    var inp = m.querySelector('#dlw'), ok = m.querySelector('#dly');
+    inp.oninput = function () { ok.disabled = inp.value.trim().toUpperCase() !== 'DELETE'; };
+    inp.onkeydown = function (e) { if (e.key === 'Enter' && !ok.disabled) ok.click(); if (e.key === 'Escape') m.remove(); };
+    ok.onclick = function () { if (ok.disabled) return; m.remove(); yes(); };
+    setTimeout(function () { inp.focus(); }, 50);
+  });
+}
 function askNote(title, hint, prefill) {
   return new Promise(function (resolve) {
     var m = modal('<h2>' + h(title) + '</h2><p class="hint">' + h(hint) + '</p><textarea id="note" rows="4" style="min-height:110px;overflow:auto" placeholder="Reason for returning the JSEA">' + h(prefill || '') + '</textarea><div class="acts"><button class="btn ghost" data-close>Cancel</button><button class="btn err" id="nok">Return JSEA</button></div>');
@@ -4413,8 +4439,12 @@ function sessionBulk(k, picked) {
   if (k === 'restore')
     return rpc('archiveSession', { tt: G.tt, ids: ids, archived: false }).then(function () { done(word + ' restored to the session list' + (one ? '' : '') + '. ' + (one ? 'It stays' : 'They stay') + ' closed until you reopen ' + (one ? 'it' : 'them') + '.'); }, oldScript);
   if (k === 'delete')
-    return confirm2('Delete ' + word + ' for good?\n\nEvery JSEA in ' + (one ? 'it' : 'them') + ' is removed from the app. Students lose any work that is not finished.' + (open ? '\n\n' + open + ' of ' + (one ? 'it is' : 'them ' + (open === 1 ? 'is' : 'are')) + ' still open.' : '') + whose +
-      '\n\nPDFs already saved in Drive and emailed, and the rows in the Records register, are kept.\n\nThis cannot be undone. To hide ' + (one ? 'a session' : 'sessions') + ' without losing ' + (one ? 'it' : 'them') + ', use Archive instead.', 'Delete ' + word).then(function () {
+    return confirmDelete({ title: 'Delete ' + word + ' for good?', okLabel: 'Delete ' + word,
+      items: picked.map(function (s) { return [s.unit + ' ' + s.assess + (s.status === 'open' ? ' (open)' : ''), [s.siteArea || s.site, s.date, s.cohort, s.trainer !== G.T.name ? s.trainer : ''].filter(Boolean).join(' \u00b7 ')]; }),
+      warn: ['Every JSEA in ' + (one ? 'this session' : 'these sessions') + ' is removed from the app. Students lose any work that is not finished.']
+        .concat(open ? [open + ' of ' + (one ? 'it is' : 'them ' + (open === 1 ? 'is' : 'are')) + ' still open, so students using ' + (open === 1 ? 'it' : 'them') + ' now are cut off.'] : [])
+        .concat(others ? [others + (others === 1 ? ' belongs' : ' belong') + ' to another trainer.'] : []),
+      keep: 'PDFs already saved in Drive and emailed, and the rows in the Records register, are kept. To hide ' + (one ? 'a session' : 'sessions') + ' without losing anything, use Archive instead.' }).then(function () {
       rpc('deleteSession', one ? { tt: G.tt, id: ids[0] } : { tt: G.tt, ids: ids }).then(function (r) { done(word + ' deleted' + (r && r.deleted ? ' (' + r.deleted + ' JSEA' + (r.deleted === 1 ? '' : 's') + ')' : '') + '.'); }, function (e) { if (!one) oldScript(e); else tFail(e); });
     });
 }
@@ -4699,10 +4729,13 @@ function trainerClick(a, id, b) {
     });
   }
   else if (a === 'tDelete') {
-    var all = G.tSess.docs, n = all.length, open = all.filter(function (d) { return d.status !== 'approved' || d.amending || d.pdfPending; }).length;
-    confirm2('Delete this session for good?\n\n' + (G.tSess.s.status === 'open' ? 'The session is still open. ' : '') + (n ? n + ' JSEA' + (n === 1 ? '' : 's') + ' will be removed from the app.' : 'It has no JSEAs.') +
-      (open ? '\n\nWARNING: ' + open + ' of them ' + (open === 1 ? 'is' : 'are') + ' not finished (still being prepared, in review, waiting for approval, or the PDF has not been sent). ' + (open === 1 ? 'That student' : 'Those students') + ' will lose the work.' : '') +
-      '\n\nPDFs already saved in Drive and emailed, and the rows in the Records register, are kept.\n\nThis cannot be undone.', 'Delete session').then(function () {
+    var ds = G.tSess.s, all = G.tSess.docs, n = all.length, open = all.filter(function (d) { return d.status !== 'cancelled' && (d.status !== 'approved' || d.amending || d.pdfPending); }).length;
+    confirmDelete({ title: 'Delete this session for good?', okLabel: 'Delete session',
+      items: [[ds.unit + ' ' + ds.assess + (ds.status === 'open' ? ' (open)' : ''), [ds.task, ds.siteArea || ds.site, ds.date, ds.cohort].filter(Boolean).join(' \u00b7 ')]],
+      warn: [n ? n + ' JSEA' + (n === 1 ? '' : 's') + ' will be removed from the app.' : 'It has no JSEAs.']
+        .concat(open ? [open + ' of them ' + (open === 1 ? 'is' : 'are') + ' not finished (still being prepared, in review, waiting for approval, or the PDF has not been sent). ' + (open === 1 ? 'That student' : 'Those students') + ' will lose the work.'] : [])
+        .concat(ds.status === 'open' ? ['The session is still open, so students using it now are cut off.'] : []),
+      keep: 'PDFs already saved in Drive and emailed, and the rows in the Records register, are kept. To hide the session without losing anything, use Archive instead.' }).then(function () {
       rpc('deleteSession', { tt: G.tt, id: G.tSess.s.id }).then(function () { toast('Session deleted.'); tHome(); }, tFail);
     });
   }
